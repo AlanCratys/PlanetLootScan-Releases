@@ -1,8 +1,8 @@
 {
   "name": "PlanetLootScan",
-  "version_number": "1.0.1",
+  "version_number": "1.0.2",
   "website_url": "https://github.com/AlanCratys/PlanetLootScan-Releases",
-  "description": "V81 · 原版 TOTAL 下方显示飞船库存、船外废品总价和件数。公司可查收购比例、已售金额和配额。Scan below TOTAL for ship inventory, remaining scrap value and count, or the Company buying rate, sales and quota. Client-side.",
+  "description": "V81 · 扫描时，原版 TOTAL 下方的绿色折线展开，显示飞船库存、船外废品总价和件数。公司可查收购比例、已售金额和配额。Animated readouts below TOTAL show ship inventory, remaining scrap value and count, or the Company buying rate, sales and quota. Client-side.",
   "dependencies": [
     "BepInEx-BepInExPack-5.4.2100"
   ]

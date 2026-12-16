@@ -14,7 +14,7 @@ using UnityEngine.SceneManagement;
 
 namespace AlanTeam.PlanetLootScan;
 
-[BepInPlugin(Id, "Planet Loot Scan", "1.0.1")]
+[BepInPlugin(Id, "Planet Loot Scan", "1.0.2")]
 [BepInDependency("funfoxrr.PlanetLoot", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency("ALAN_TEAM.LethalChinese", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
@@ -187,66 +187,153 @@ public sealed class Plugin : BaseUnityPlugin
             : tally.Format(chinese, showRecovery.Value, shipOnly, lang == "繁體中文");
         int split = text.IndexOf('\n');
         bool twoRows = split >= 0;
-        panel.sizeDelta = new Vector2(192f, twoRows ? 42f : 23f);
-        panel.localPosition = hud.totalValueText.transform.parent.localPosition
-            + new Vector3(-58f, -36f + offsetY.Value, 0f);
-        SetRow(readout, twoRows ? text.Substring(0, split) : text);
-        lowerReadout.gameObject.SetActive(twoRows);
-        if (twoRows) SetRow(lowerReadout, text.Substring(split + 1));
-
-        if (!counterRoot.activeSelf)
-            counterRoot.SetActive(true);
-        expires = Time.unscaledTime + seconds.Value;
+        Position(owner.scanInfoAnimator && owner.scanInfoAnimator.isActiveAndEnabled &&
+            owner.scanInfoAnimator.GetBool(Display));
+        lowerReadout.transform.parent.gameObject.SetActive(twoRows);
+        PrepareRow(readout, twoRows ? text.Substring(0, split) : text, out upper);
+        if (twoRows) PrepareRow(lowerReadout, text.Substring(split + 1), out lower);
+        else lower = default;
+        bool refresh = counterRoot.activeSelf && opened;
+        started = Time.unscaledTime;
+        expires = started + seconds.Value;
+        if (refresh) { SetReveal(1, 1); FinishNumbers(); return; }
+        step = 0;
+        opened = false;
+        nextTick = 0;
+        counterRoot.SetActive(true);
+        SetReveal(0, 0);
     }
 
-    void SetRow(TextMeshProUGUI row, string value)
+    const float Width = 224f;
+    static readonly int Display = Animator.StringToHash("display");
+    RectTransform stockBar, content, driverBar, driverNumber;
+    Animator driver;
+    RectMask2D mask;
+    Vector2 lastReveal = new(-1, -1);
+    bool opened, belowTotal;
+    float started, openedAt, nextTick;
+    long step;
+    Amount upper, lower;
+
+    void Position(bool below)
+    {
+        // Clear the fourth inventory slot when TOTAL occupies the usual bracket position.
+        belowTotal = below;
+        panel.localPosition = below
+            ? new Vector3(161f, -119f + offsetY.Value, 0)
+            : new Vector3(105f, -66f + offsetY.Value, 0);
+    }
+
+    struct Amount
+    {
+        public string prefix, suffix, full;
+        public long target, shown;
+
+        public void Draw(TextMeshProUGUI row, long limit, float progress)
+        {
+            if (full == null || shown == target) return;
+            long value = Ledger.DisplayAmount(target, limit, progress);
+            if (value == shown) return;
+            shown = value;
+            row.text = value == target ? full : prefix + value + suffix;
+        }
+    }
+
+    void PrepareRow(TextMeshProUGUI row, string value, out Amount amount)
     {
         row.fontSizeMax = Mathf.Clamp(size.Value, 10f, 28f);
-        row.fontSizeMin = 9f;
-        int space = value.IndexOf(' ');
-        row.text = space < 0 ? value : $"<color=#61FFAD>{value.Substring(0, space)}</color>{value.Substring(space)}";
+        row.fontSizeMin = 5f;
+        int first = value.IndexOf('$') + 1;
+        int end = first;
+        while (end < value.Length && char.IsDigit(value[end])) end++;
+        amount = default;
+        if (first > 0 && long.TryParse(value.Substring(first, end - first), out long total) && total > 0)
+        {
+            amount = new Amount { prefix = value.Substring(0, first), suffix = value.Substring(end), full = value, target = total };
+            row.text = amount.prefix + "0" + amount.suffix;
+        }
+        else row.text = value;
+    }
+
+    void FinishNumbers()
+    {
+        upper.Draw(readout, 0, 1);
+        lower.Draw(lowerReadout, 0, 1);
+    }
+
+    static RectTransform Node(string name, Transform parent)
+    {
+        var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+        rect.SetParent(parent, false);
+        return rect;
     }
 
     void CreatePanel(HUDManager hud)
     {
         ResetView();
         owner = hud;
-        // Keep inventory visible even when vanilla hides TOTAL.
-        var stock = hud.totalValueText.transform.parent;
-        counterRoot = new GameObject("PlanetLootCounter", typeof(RectTransform), typeof(Image));
+        stockBar = (RectTransform)hud.totalValueText.transform.parent;
+        var root = Node("PlanetLootCounter", stockBar.parent);
+        counterRoot = root.gameObject;
         counterRoot.SetActive(false);
-        panel = (RectTransform)counterRoot.transform;
-        panel.SetParent(stock.parent, false);
+        root.sizeDelta = Vector2.zero;
+        // V81 animates Image width and Image/TotalNum position separately. Bind the
+        // game's controller to empty transforms for scans that have no vanilla total.
+        if (hud.scanInfoAnimator && hud.scanInfoAnimator.runtimeAnimatorController)
+        {
+            driverBar = Node("Image", root);
+            driverBar.sizeDelta = new Vector2(168.6f, 34.9f);
+            driverNumber = Node("TotalNum", driverBar);
+            driver = root.gameObject.AddComponent<Animator>();
+            driver.runtimeAnimatorController = hud.scanInfoAnimator.runtimeAnimatorController;
+            driver.updateMode = AnimatorUpdateMode.UnscaledTime;
+        }
+        panel = Node("Reveal", root);
         panel.pivot = Vector2.up;
-        // Match the downward slope of TOTAL while keeping the top-left clearance fixed.
-        panel.localRotation = Quaternion.Euler(0f, 0f, -2.5f);
-        var background = counterRoot.GetComponent<Image>();
-        background.color = new Color32(4, 24, 14, 207);
-        background.raycastTarget = false;
-        var accent = new GameObject("Accent", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-        accent.rectTransform.SetParent(panel, false);
-        accent.rectTransform.anchorMin = Vector2.zero;
-        accent.rectTransform.anchorMax = Vector2.up;
-        accent.rectTransform.pivot = Vector2.zero;
-        accent.rectTransform.sizeDelta = new Vector2(2f, 0);
-        accent.rectTransform.anchoredPosition = Vector2.zero;
-        accent.color = new Color32(97, 255, 173, 255);
-        accent.raycastTarget = false;
-        readout = CreateRow("Inventory", 2f);
-        lowerReadout = CreateRow("Details", 21f);
+        panel.localRotation = Quaternion.Euler(0, 7, 0);
+        panel.sizeDelta = new Vector2(Width, 54f);
+        mask = panel.gameObject.AddComponent<RectMask2D>();
+        lastReveal = new Vector2(-1, -1);
+        content = Node("Lines", panel);
+        content.anchorMin = content.anchorMax = content.pivot = new Vector2(1, 1);
+        content.sizeDelta = panel.sizeDelta;
+        var template = hud.HUDContainer.transform.Find("BottomMiddle/ValueCounter");
+        var sample = template ? template.GetComponentInChildren<TextMeshProUGUI>(true) : null;
+        readout = CreateRow("Inventory", 0f, sample);
+        lowerReadout = CreateRow("Details", 26f, sample);
     }
 
-    TextMeshProUGUI CreateRow(string name, float top)
+    static void Stroke(RectTransform parent, Vector2 a, Vector2 b, Color color)
     {
-        var row = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-        var rect = row.rectTransform;
-        rect.SetParent(panel, false);
+        var rect = Node("Stroke", parent);
         rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
-        rect.anchoredPosition = new Vector2(7f, -top);
-        rect.sizeDelta = new Vector2(180f, 19f);
-        row.font = owner.totalValueText.font;
-        row.fontSharedMaterial = owner.totalValueText.fontSharedMaterial;
-        row.color = new Color32(200, 255, 177, 255);
+        rect.anchoredPosition = a;
+        rect.sizeDelta = new Vector2((b-a).magnitude, 1.15f);
+        rect.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(b.y-a.y, b.x-a.x) * Mathf.Rad2Deg);
+        var line = rect.gameObject.AddComponent<Image>();
+        line.color = color;
+        line.raycastTarget = false;
+    }
+
+    TextMeshProUGUI CreateRow(string name, float top, TextMeshProUGUI sample)
+    {
+        var line = Node(name, content);
+        line.anchorMin = line.anchorMax = line.pivot = Vector2.up;
+        line.anchoredPosition = new Vector2(1, -top);
+        line.sizeDelta = new Vector2(Width - 1, 25f);
+        var tint = sample ? sample.color : new Color(0, 1, .498f, 1);
+        tint.a *= .84f;
+        Stroke(line, new Vector2(0,-4), new Vector2(12,-20), tint);
+        Stroke(line, new Vector2(11,-20), new Vector2(55,-20), tint);
+        var rect = Node("Value", line);
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
+        rect.anchoredPosition = new Vector2(22, 0);
+        rect.sizeDelta = new Vector2(Width - 24, 21);
+        var row = rect.gameObject.AddComponent<TextMeshProUGUI>();
+        var style = sample ? sample : owner.totalValueText;
+        row.font = style.font;
+        row.fontSharedMaterial = style.fontSharedMaterial;
+        row.color = tint;
         row.alignment = TextAlignmentOptions.MidlineLeft;
         row.raycastTarget = false;
         row.enableWordWrapping = false;
@@ -255,12 +342,56 @@ public sealed class Plugin : BaseUnityPlugin
         return row;
     }
 
-    void Update()
+    void SetReveal(float width, float slide)
     {
-        if (counterRoot && expires > 0 && Time.unscaledTime >= expires)
+        // Clip from the right; never squash the glyphs or move TOTAL itself.
+        if (lastReveal.x == width && lastReveal.y == slide) return;
+        lastReveal = new Vector2(width, slide);
+        mask.padding = new Vector4(Width * (1 - width), 0, 0, 0);
+        content.anchoredPosition = new Vector2(Width * (1 - slide), 0);
+    }
+
+    void LateUpdate()
+    {
+        if (!counterRoot || expires <= 0) return;
+        float now = Time.unscaledTime;
+        if (!owner || !owner.totalValueText || now >= expires) { HideCounters(); return; }
+        var native = owner.scanInfoAnimator;
+        bool visible = native && native.isActiveAndEnabled && native.GetBool(Display);
+        if (visible && !belowTotal) Position(true);
+        if (!opened)
         {
-            HideCounters();
+            if (!visible && now - started < Mathf.Min(.2f, seconds.Value * .25f)) return;
+            opened = true;
+            openedAt = now;
+            if (driver && driver.isActiveAndEnabled) driver.SetBool(Display, true);
+            if (!visible) return;
         }
+        float age = now - openedAt;
+        float left = expires - now;
+        if (left < .2f)
+        {
+            float close = Mathf.SmoothStep(0, 1, left / .2f);
+            SetReveal(close, close);
+        }
+        else if (age < .3f)
+        {
+            var bar = visible ? stockBar : driverBar;
+            var number = visible ? owner.totalValueText.rectTransform : driverNumber;
+            if (!visible && age < .035f) SetReveal(0, 0);
+            else if (bar && number && bar.gameObject.activeSelf)
+                SetReveal(Mathf.Clamp01(bar.sizeDelta.x / 168.6f), Mathf.Clamp01((89f - number.localPosition.x) / 90f));
+            else if (!driver) SetReveal(Mathf.Clamp01(age / .2f), Mathf.Clamp01(age / .2f));
+            else SetReveal(0, 0);
+        }
+        else SetReveal(1, 1);
+        if (upper.shown == upper.target && lower.shown == lower.target) return;
+        if (now < nextTick && left > .25f) return;
+        nextTick = now + .03f;
+        step += Math.Max(1, (int)(1500f * Time.unscaledDeltaTime));
+        float progress = left <= .25f ? 1 : Mathf.Clamp01(age / .75f);
+        upper.Draw(readout, step, progress);
+        lower.Draw(lowerReadout, step, progress);
     }
 
     void HideCounters()
@@ -271,6 +402,9 @@ public sealed class Plugin : BaseUnityPlugin
 
     void ResetView()
     {
+        driver = null;
+        driverBar = driverNumber = stockBar = content = null;
+        mask = null;
         panel = null;
         lowerReadout = null;
         if (counterRoot) Destroy(counterRoot);

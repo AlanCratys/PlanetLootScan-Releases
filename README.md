@@ -1,8 +1,8 @@
 # Planet Loot Scan · 飞船与星球回收物扫描
 
-**还剩几件没搬？** 在飞船或设施里按原版扫描键，原版 TOTAL 下方会出现一块微微倾斜的绿色面板。上行看船里有多少钱，下行看船外还剩多少。结果保留 3 秒，再扫一次即可刷新。
+**还剩几件没搬？** 在飞船或设施里按扫描键，原版 TOTAL 下方会展开绿色折线读数。上行显示船内总值，下行显示船外余额和件数。金额会逐步跳到本次扫描结果，默认显示 3 秒，再扫一次即可刷新。
 
-**How much scrap is still outside?** Scan from the ship or inside the facility. A green panel follows the tilt of the vanilla TOTAL readout. It stays up for three seconds. Scan again to refresh it.
+**How much scrap is still outside?** Scan from the ship or inside the facility. Green brackets unfold below TOTAL as the values count up. The first line shows your inventory and the second shows the value and count still outside. Scan again to refresh the three-second display.
 
 | 场景 / Location | 上行 / Top | 下行 / Bottom |
 | --- | --- | --- |
@@ -51,4 +51,4 @@ Items are tracked by lifecycle events. An unsorted inventory check runs on the f
 
 AI 辅助开发声明 / AI disclosure — ALAN_TEAM 使用 AI 辅助编写代码、文档和离线测试。
 
-[完整对应源码与构建说明 · Corresponding source and build files · v1.0.1](https://github.com/AlanCratys/PlanetLootScan-Releases/tree/v1.0.1)
+[完整对应源码与构建说明 · Corresponding source and build files · v1.0.2](https://github.com/AlanCratys/PlanetLootScan-Releases/tree/v1.0.2)

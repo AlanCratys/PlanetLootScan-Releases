@@ -1,6 +1,10 @@
 using System;
 using AlanTeam.PlanetLootScan;
 
+if (Ledger.DisplayAmount(0, 20, .1f) != 0 || Ledger.DisplayAmount(9, 20, .1f) != 9 ||
+    Ledger.DisplayAmount(71, 25, .1f) != 25 || Ledger.DisplayAmount(5000, 25, .5f) != 2500 ||
+    Ledger.DisplayAmount(long.MaxValue, 200, 1f) != long.MaxValue) throw new Exception("scan animation totals");
+
 for (int mask = 0; mask < 32; mask++)
 {
     var row = new Ledger();

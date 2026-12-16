@@ -1,3 +1,10 @@
+# 1.0.2
+
+- 扫描时，绿色折线随原版 TOTAL 展开，金额逐步跳到本次结果。移除深色底板，双行读数避开物品栏。
+- 公司收购率、已售金额和配额分两行显示，长数字会自动缩小字号。
+- Green brackets open with TOTAL as values count up. The dark panel is gone, and the two lines sit clear of the inventory slots.
+- At the Company, longer sales and quota figures scale down to fit.
+
 # 1.0.1
 
 - 精简安装包，源码和构建工具移至 GitHub。游戏功能和配置保持不变。

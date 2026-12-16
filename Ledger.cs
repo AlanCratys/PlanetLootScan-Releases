@@ -8,6 +8,13 @@ internal struct Ledger
 
     public long ShipTotal { get; private set; }
 
+    // The normal scan cadence should never prevent large inventories reaching their exact total.
+    internal static long DisplayAmount(long target, long step, float progress)
+    {
+        if (progress >= 1 || target <= step) return target;
+        return System.Math.Max(step, (long)(target * (double)progress));
+    }
+
     public string Format(bool chinese, bool details, bool shipOnly = false, bool traditional = false)
     {
         string outside = chinese ? "星球" : "Planet";
