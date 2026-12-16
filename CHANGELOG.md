@@ -1,0 +1,22 @@
+# 1.0.1
+
+- 精简安装包，源码和构建工具移至 GitHub。游戏功能和配置保持不变。
+- Smaller install. Source and build tools are on GitHub. Gameplay and settings are unchanged.
+
+# 1.0.0 · Planet Loot Scan
+
+## 中文
+
+- 使用原版扫描键，在 TOTAL 下方显示微倾的绿色面板。默认显示 3 秒，重新扫描即可刷新。
+- 轨道上显示飞船库存。降落后分两行显示飞船库存和本轮船外废品的总价、件数。星球行不显示估算百分比。
+- 飞船库存包含往日库存、巡航车货厢，并支持读取 HQoL 储藏总额。
+- 公司大楼显示收购比例、已计入配额的销售额和配额目标。
+- 支持英文、简体中文和繁體中文，可调整面板高度、字号上限和显示时长。
+
+## English
+
+- Use the normal scan button to show a tilted green panel below TOTAL for three seconds. Scan again to refresh it.
+- In orbit, check ship inventory. After landing, a second row shows the value and count of scrap still outside this round. The moon row omits estimated percentages.
+- Ship inventory includes previous days’ stock, Cruiser cargo and supported HQoL storage.
+- At the Company, check the buying rate, credited sales and quota target.
+- Choose English, Simplified Chinese or Traditional Chinese and adjust vertical position, maximum text size and display time.

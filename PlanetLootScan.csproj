@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>ALAN_TEAM.PlanetLootScan</AssemblyName>
+    <Version>1.0.1</Version>
+    <LangVersion>latest</LangVersion>
+    <GameDir Condition="'$(GameDir)' == ''">D:\Steam\steamapps\common\Lethal Company</GameDir>
+    <ManagedDir>$(GameDir)\Lethal Company_Data\Managed</ManagedDir>
+    <BepInExDir Condition="'$(BepInExDir)' == ''">$(APPDATA)\com.kesomannen.gale\lethal-company\profiles\PURE\BepInEx</BepInExDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Plugin.cs;Ledger.cs" />
+    <Reference Include="BepInEx;0Harmony" HintPath="$(BepInExDir)\core\%(Identity).dll" Private="false" />
+    <Reference Include="UnityEngine;UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule;Unity.TextMeshPro;Assembly-CSharp;Unity.Netcode.Runtime;Unity.InputSystem;UnityEngine.TextRenderingModule;UnityEngine.PhysicsModule" HintPath="$(ManagedDir)\%(Identity).dll" Private="false" />
+  </ItemGroup>
+</Project>
