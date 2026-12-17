@@ -14,7 +14,7 @@ using UnityEngine.SceneManagement;
 
 namespace AlanTeam.PlanetLootScan;
 
-[BepInPlugin(Id, "Planet Loot Scan", "1.0.2")]
+[BepInPlugin(Id, "Planet Loot Scan", "1.0.3")]
 [BepInDependency("funfoxrr.PlanetLoot", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency("ALAN_TEAM.LethalChinese", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
@@ -138,6 +138,13 @@ public sealed class Plugin : BaseUnityPlugin
         bool shipOnly = round.inShipPhase || !round.shipHasLanded;
         bool company = !shipOnly && TimeOfDay.Instance && FindFirstObjectByType<DepositItemsDesk>();
         bool onShip = player.isInHangarShipRoom || player.isInElevator;
+        // At the Company UISellTracker owns the whole readout, even while its UI is hidden.
+        if (Chainloader.PluginInfos.ContainsKey("slapitnow.uiselltracker") &&
+            (company || SceneManager.GetSceneByName("CompanyBuilding").isLoaded))
+        {
+            HideCounters();
+            return;
+        }
         bool showShip = shipScan.Value && (round.inShipPhase || onShip || company);
         if (!showShip && (company || !Ledger.CanScan(round.shipHasLanded, round.inShipPhase, player.isInsideFactory, requireInside.Value)))
         {

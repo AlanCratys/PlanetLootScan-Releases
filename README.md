@@ -10,6 +10,10 @@
 | 星球 / Moon | 飞船 $120 | 星球 $463 (11) |
 | 公司 / Company | 飞船 $120　收购 30% | 已售 $30 / 配额 $130 |
 
+**UISellTracker 兼容**　加载 UISellTracker 时，公司场景完全隐藏本模组的读数。未加载时显示完整双行。轨道和普通星球不受影响。
+
+With UISellTracker loaded, Planet Loot Scan hides its entire readout at the Company. Without it, both lines appear as usual. Orbit and moon scans are unchanged.
+
 ## 怎么读扫描结果？ / Reading the scan
 
 - **星球**　示例中的 `$463 (11)` 表示本轮还有 11 件废品在船外，总值 463。队友手里尚未带回的也算。统计以扫描时已同步到本机的物品为准。
@@ -51,4 +55,4 @@ Items are tracked by lifecycle events. An unsorted inventory check runs on the f
 
 AI 辅助开发声明 / AI disclosure — ALAN_TEAM 使用 AI 辅助编写代码、文档和离线测试。
 
-[完整对应源码与构建说明 · Corresponding source and build files · v1.0.2](https://github.com/AlanCratys/PlanetLootScan-Releases/tree/v1.0.2)
+[完整对应源码与构建说明 · Corresponding source and build files · v1.0.3](https://github.com/AlanCratys/PlanetLootScan-Releases/tree/v1.0.3)

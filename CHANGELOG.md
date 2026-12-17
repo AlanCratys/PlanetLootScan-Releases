@@ -1,3 +1,8 @@
+# 1.0.3
+
+- 加载 UISellTracker 时，公司场景只显示它的配额和加班费，避免两套读数重叠。未加载时继续显示完整双行。轨道和普通星球不受影响。
+- At the Company, the scan readout now stays hidden when UISellTracker is loaded. Without it, both lines remain available. Orbit and moon scans are unchanged.
+
 # 1.0.2
 
 - 扫描时，绿色折线随原版 TOTAL 展开，金额逐步跳到本次结果。移除深色底板，双行读数避开物品栏。
