@@ -1,3 +1,15 @@
+# 1.0.4
+
+- 在轨道、降落途中和落地后的飞船内扫描，均可查看库存，空船显示 $0。走出飞船即可查看星球剩余价值和件数，无需进入设施。
+- 公司降落期间即可扫描配额进度和预计加班费。加载 UISellTracker 时由它显示公司信息。
+- 绿色折线固定在原版 TOTAL 下方，从左向右展开。优化首次金额显示和长按扫描刷新，默认显示时间从 3 秒延长到 5 秒。
+- 升级保留旧设置。若室外扫描无读数，请将 `RequireInsideFacility` 设为 `false`。
+
+- Scan aboard for inventory from orbit through landing, including $0 on empty ships. Outside, scan for remaining scrap value and count without entering the facility.
+- Check quota progress and estimated overtime during Company descent. UISellTracker takes over there when loaded.
+- The display unfolds in place below TOTAL. Improved first-scan text and held-scan refreshes. New installs default to five seconds.
+- Upgrades keep existing settings. Set `RequireInsideFacility = false` to scan outdoors.
+
 # 1.0.3
 
 - 加载 UISellTracker 时，公司场景只显示它的配额和加班费，避免两套读数重叠。未加载时继续显示完整双行。轨道和普通星球不受影响。

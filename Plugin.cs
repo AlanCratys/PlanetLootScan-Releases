@@ -9,12 +9,11 @@ using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 namespace AlanTeam.PlanetLootScan;
 
-[BepInPlugin(Id, "Planet Loot Scan", "1.0.3")]
+[BepInPlugin(Id, "Planet Loot Scan", "1.0.4")]
 [BepInDependency("funfoxrr.PlanetLoot", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency("ALAN_TEAM.LethalChinese", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
@@ -27,7 +26,7 @@ public sealed class Plugin : BaseUnityPlugin
     ConfigEntry<string> language;
     ConfigEntry<bool> showEmpty, requireInside, showRecovery, shipScan;
     GameObject counterRoot;
-    TextMeshProUGUI readout, lowerReadout;
+    TextMeshProUGUI readout, lowerReadout, bonusReadout;
     HUDManager owner;
     RectTransform panel;
     float expires, reconcileAt;
@@ -41,14 +40,14 @@ public sealed class Plugin : BaseUnityPlugin
             Logger.LogWarning("Disable ShowLootOnPlanet to use Planet Loot Scan. No hooks installed.");
             return;
         }
-        seconds = Config.Bind("HUD", "Seconds", 3f, new ConfigDescription("Display time.\n[中文] （仅客户端生效，即时生效，范围 0.5~12 秒，默认 3）每次按右键扫描后 HUD 统计条的停留显示时长。", new AcceptableValueRange<float>(.5f, 12f)));
+        seconds = Config.Bind("HUD", "Seconds", 5f, new ConfigDescription("Display time.\n[中文] （仅客户端生效，即时生效，范围 0.5~12 秒，默认 5）每次按右键扫描后 HUD 统计条的停留显示时长。", new AcceptableValueRange<float>(.5f, 12f)));
         offsetY = Config.Bind("HUD", "OffsetY", 0f, new ConfigDescription("Vertical offset below TOTAL.\n[中文] （仅客户端生效，即时生效，范围 -160~160，默认 0）双行统计默认位于原版总价下方，正值上移、负值下移。", new AcceptableValueRange<float>(-160f, 160f)));
         size = Config.Bind("HUD", "TextFontSize", 20f, new ConfigDescription("Maximum scan text size.\n[中文] （仅客户端生效，即时生效，范围 10~28，默认 20）统计文本字号上限（启用自动缩放时不超过此值）。", new AcceptableValueRange<float>(10f, 28f)));
         language = Config.Bind("HUD", "Language", "Auto", new ConfigDescription("Auto uses Chinese if LethalChinese is loaded.\n[中文] （仅客户端生效，即时生效，可选 Auto / English / 简体中文 / 繁體中文，默认 Auto）显示语言；Auto 在检测到 LethalChinese 时自动使用中文，否则使用英文。", new AcceptableValueList<string>("Auto", "English", "简体中文", "繁體中文")));
-        showRecovery = Config.Bind("HUD", "ShowRecovery", true, "Show ship inventory above the remaining scrap value and count.\n[中文] （仅客户端生效，即时生效，默认 true）开启后上行显示飞船库存，下行显示星球剩余废料价值与件数；关闭后仅显示星球剩余废料价值与件数。");
-        showEmpty = Config.Bind("HUD", "ShowEmpty", false, "Show a zero total when no scrap remains on the planet.\n[中文] （仅客户端生效，即时生效，默认 false）开启后当星球与船内均无废料时仍显示 0 价值统计；关闭后无废料时隐藏 HUD。");
+        showRecovery = Config.Bind("HUD", "ShowRecovery", false, "Show ship inventory above the remaining scrap value and count.\n[中文] （仅客户端生效，即时生效，默认 false）开启后上行显示飞船库存，下行显示星球剩余废料价值与件数；关闭后仅显示星球剩余废料价值与件数。");
+        showEmpty = Config.Bind("HUD", "ShowEmpty", false, "Show a zero total when no scrap remains on the planet.\n[中文] （仅客户端生效，即时生效，默认 false）开启后当星球与船内均无废料时仍显示 0 价值统计；关闭后落地无废料时隐藏 HUD，船内始终显示库存。");
         shipScan = Config.Bind("Scan", "ShipScan", true, "Show all ship and cruiser scrap on board or in orbit, including previous days.\n[中文] （仅客户端生效，即时生效，默认 true）开启后在飞船内或在轨扫描时显示飞船与巡航车总库存（含往日与可选 HQoL 仓储）；关闭后仅在降落星球扫描时触发。");
-        requireInside = Config.Bind("Scan", "RequireInsideFacility", true, "Only trigger planet loot scan after landing and while inside the facility.\n[中文] （仅客户端生效，即时生效，默认 true）开启后仅在飞船已降落且进入设施室内时触发星球剩余废料扫描；关闭后降落至星球室外也可触发。");
+        requireInside = Config.Bind("Scan", "RequireInsideFacility", false, "Only trigger planet loot scan after landing and while inside the facility.\n[中文] （仅客户端生效，即时生效，默认 false）开启后仅在飞船已降落且进入设施室内时触发星球剩余废料扫描；关闭后降落至星球室外也可触发。");
         live = this;
         try
         {
@@ -64,13 +63,14 @@ public sealed class Plugin : BaseUnityPlugin
     [HarmonyPatch]
     static class ScanHooks
     {
-        [HarmonyPrefix, HarmonyPatch(typeof(HUDManager), "PingScan_performed")]
-        static void Before(float ___playerPingingScan, out bool __state) => __state = ___playerPingingScan <= -1f;
+        // Both V81 and GoodItemScan start a positive pulse, including held scans
+        // that never enter PingScan_performed. Observe it before HUD decrements it.
+        static bool pulseActive;
 
-        [HarmonyPostfix, HarmonyPatch(typeof(HUDManager), "PingScan_performed")]
-        static void After(HUDManager __instance, InputAction.CallbackContext context, float ___playerPingingScan, bool __state)
+        [HarmonyPrefix, HarmonyPatch(typeof(HUDManager), "Update")]
+        static void ObserveScan(HUDManager __instance, float ___playerPingingScan)
         {
-            if (!__state || ___playerPingingScan <= 0 || !context.performed || !live) return;
+            if (!Ledger.StartedPulse(ref pulseActive, ___playerPingingScan) || !live) return;
             try { live.Show(__instance); }
             catch (Exception e) { live.ResetView(); live.Logger.LogWarning(e); }
         }
@@ -135,18 +135,20 @@ public sealed class Plugin : BaseUnityPlugin
         var player = GameNetworkManager.Instance ? GameNetworkManager.Instance.localPlayerController : null;
         if (!round || !player || player.isPlayerDead || !player.isPlayerControlled) return;
 
-        bool shipOnly = round.inShipPhase || !round.shipHasLanded;
-        bool company = !shipOnly && TimeOfDay.Instance && FindFirstObjectByType<DepositItemsDesk>();
+        // The desk and shipHasLanded can lag the Company scene by the entire descent.
+        bool company = Ledger.AtCompany(SceneManager.GetSceneByName("CompanyBuilding").isLoaded,
+            round.inShipPhase, round.currentLevel && round.currentLevel.sceneName == "CompanyBuilding");
+        var clock = TimeOfDay.Instance;
         bool onShip = player.isInHangarShipRoom || player.isInElevator;
         // At the Company UISellTracker owns the whole readout, even while its UI is hidden.
-        if (Chainloader.PluginInfos.ContainsKey("slapitnow.uiselltracker") &&
-            (company || SceneManager.GetSceneByName("CompanyBuilding").isLoaded))
+        if (company && (Chainloader.PluginInfos.ContainsKey("slapitnow.uiselltracker") || !clock))
         {
             HideCounters();
             return;
         }
-        bool showShip = shipScan.Value && (round.inShipPhase || onShip || company);
-        if (!showShip && (company || !Ledger.CanScan(round.shipHasLanded, round.inShipPhase, player.isInsideFactory, requireInside.Value)))
+        bool shipOnly = Ledger.ShipOnly(round.inShipPhase, round.shipHasLanded, onShip);
+        if ((company || shipOnly) ? !shipScan.Value :
+            !Ledger.CanScan(round.shipHasLanded, round.inShipPhase, player.isInsideFactory, requireInside.Value))
         {
             HideCounters();
             return;
@@ -173,9 +175,8 @@ public sealed class Plugin : BaseUnityPlugin
         }
 
         if (owner != hud) ResetView();
-        bool hasShipLoot = (shipOnly || showRecovery.Value) && tally.ShipTotal > 0;
-        bool hasPlanetLoot = !shipOnly && tally.Count > 0;
-        if (!company && !showEmpty.Value && !hasShipLoot && !hasPlanetLoot)
+        if (!company && !shipOnly && !showEmpty.Value && tally.Count == 0 &&
+            (!showRecovery.Value || tally.ShipTotal == 0))
         {
             HideCounters();
             return;
@@ -189,47 +190,43 @@ public sealed class Plugin : BaseUnityPlugin
         bool chinese = lang == "简体中文" || lang == "繁體中文" ||
             (lang == "Auto" && Chainloader.PluginInfos.ContainsKey("ALAN_TEAM.LethalChinese"));
         string text = company
-            ? tally.FormatCompany(chinese, lang == "繁體中文", TimeOfDay.Instance.quotaFulfilled,
-                TimeOfDay.Instance.profitQuota, Mathf.RoundToInt(round.companyBuyingRate * 100f))
+            ? tally.FormatCompany(chinese, lang == "繁體中文", clock.quotaFulfilled,
+                clock.profitQuota, Mathf.RoundToInt(round.companyBuyingRate * 100f))
             : tally.Format(chinese, showRecovery.Value, shipOnly, lang == "繁體中文");
         int split = text.IndexOf('\n');
         bool twoRows = split >= 0;
-        Position(owner.scanInfoAnimator && owner.scanInfoAnimator.isActiveAndEnabled &&
-            owner.scanInfoAnimator.GetBool(Display));
+        // Reserve TOTAL's space even before the native animator becomes visible.
+        panel.localPosition = new Vector3(161f, -119f + offsetY.Value, 0);
+        bool refresh = counterRoot.activeSelf && opened;
         lowerReadout.transform.parent.gameObject.SetActive(twoRows);
+        bonusReadout.transform.parent.gameObject.SetActive(company);
+        counterRoot.SetActive(true);
         PrepareRow(readout, twoRows ? text.Substring(0, split) : text, out upper);
         if (twoRows) PrepareRow(lowerReadout, text.Substring(split + 1), out lower);
         else lower = default;
-        bool refresh = counterRoot.activeSelf && opened;
+        if (company)
+            PrepareRow(bonusReadout, Ledger.FormatBonus(chinese, lang == "繁體中文",
+                clock.quotaFulfilled, clock.profitQuota, clock.daysUntilDeadline), out bonus);
+        else bonus = default;
         started = Time.unscaledTime;
         expires = started + seconds.Value;
-        if (refresh) { SetReveal(1, 1); FinishNumbers(); return; }
+        if (refresh) { SetReveal(1); FinishNumbers(); return; }
         step = 0;
         opened = false;
         nextTick = 0;
-        counterRoot.SetActive(true);
-        SetReveal(0, 0);
+        SetReveal(0);
     }
 
     const float Width = 224f;
     static readonly int Display = Animator.StringToHash("display");
-    RectTransform stockBar, content, driverBar, driverNumber;
+    RectTransform stockBar, content, driverBar;
     Animator driver;
     RectMask2D mask;
-    Vector2 lastReveal = new(-1, -1);
-    bool opened, belowTotal;
+    float lastReveal = -1;
+    bool opened;
     float started, openedAt, nextTick;
     long step;
-    Amount upper, lower;
-
-    void Position(bool below)
-    {
-        // Clear the fourth inventory slot when TOTAL occupies the usual bracket position.
-        belowTotal = below;
-        panel.localPosition = below
-            ? new Vector3(161f, -119f + offsetY.Value, 0)
-            : new Vector3(105f, -66f + offsetY.Value, 0);
-    }
+    Amount upper, lower, bonus;
 
     struct Amount
     {
@@ -250,6 +247,12 @@ public sealed class Plugin : BaseUnityPlugin
     {
         row.fontSizeMax = Mathf.Clamp(size.Value, 10f, 28f);
         row.fontSizeMin = 5f;
+        // Build the complete label and its fallback glyphs before the reveal clips it.
+        if (row.textInfo == null || row.textInfo.characterCount == 0)
+        {
+            row.text = value;
+            row.ForceMeshUpdate();
+        }
         int first = value.IndexOf('$') + 1;
         int end = first;
         while (end < value.Length && char.IsDigit(value[end])) end++;
@@ -266,6 +269,7 @@ public sealed class Plugin : BaseUnityPlugin
     {
         upper.Draw(readout, 0, 1);
         lower.Draw(lowerReadout, 0, 1);
+        bonus.Draw(bonusReadout, 0, 1);
     }
 
     static RectTransform Node(string name, Transform parent)
@@ -290,7 +294,7 @@ public sealed class Plugin : BaseUnityPlugin
         {
             driverBar = Node("Image", root);
             driverBar.sizeDelta = new Vector2(168.6f, 34.9f);
-            driverNumber = Node("TotalNum", driverBar);
+            Node("TotalNum", driverBar);
             driver = root.gameObject.AddComponent<Animator>();
             driver.runtimeAnimatorController = hud.scanInfoAnimator.runtimeAnimatorController;
             driver.updateMode = AnimatorUpdateMode.UnscaledTime;
@@ -298,16 +302,18 @@ public sealed class Plugin : BaseUnityPlugin
         panel = Node("Reveal", root);
         panel.pivot = Vector2.up;
         panel.localRotation = Quaternion.Euler(0, 7, 0);
-        panel.sizeDelta = new Vector2(Width, 54f);
+        panel.sizeDelta = new Vector2(Width, 80f);
         mask = panel.gameObject.AddComponent<RectMask2D>();
-        lastReveal = new Vector2(-1, -1);
+        lastReveal = -1;
         content = Node("Lines", panel);
-        content.anchorMin = content.anchorMax = content.pivot = new Vector2(1, 1);
+        content.anchorMin = content.anchorMax = content.pivot = Vector2.up;
         content.sizeDelta = panel.sizeDelta;
+        content.anchoredPosition = Vector2.zero;
         var template = hud.HUDContainer.transform.Find("BottomMiddle/ValueCounter");
         var sample = template ? template.GetComponentInChildren<TextMeshProUGUI>(true) : null;
         readout = CreateRow("Inventory", 0f, sample);
         lowerReadout = CreateRow("Details", 26f, sample);
+        bonusReadout = CreateRow("Overtime", 52f, sample);
     }
 
     static void Stroke(RectTransform parent, Vector2 a, Vector2 b, Color color)
@@ -349,13 +355,13 @@ public sealed class Plugin : BaseUnityPlugin
         return row;
     }
 
-    void SetReveal(float width, float slide)
+    void SetReveal(float width)
     {
-        // Clip from the right; never squash the glyphs or move TOTAL itself.
-        if (lastReveal.x == width && lastReveal.y == slide) return;
-        lastReveal = new Vector2(width, slide);
-        mask.padding = new Vector4(Width * (1 - width), 0, 0, 0);
-        content.anchoredPosition = new Vector2(Width * (1 - slide), 0);
+        // Uncover from the fixed bracket. Neither the rows nor the text move.
+        if (lastReveal == width) return;
+        lastReveal = width;
+        mask.padding = new Vector4(0, 0, Width * (1 - width), 0);
+        mask.enabled = width < 1f;
     }
 
     void LateUpdate()
@@ -365,7 +371,6 @@ public sealed class Plugin : BaseUnityPlugin
         if (!owner || !owner.totalValueText || now >= expires) { HideCounters(); return; }
         var native = owner.scanInfoAnimator;
         bool visible = native && native.isActiveAndEnabled && native.GetBool(Display);
-        if (visible && !belowTotal) Position(true);
         if (!opened)
         {
             if (!visible && now - started < Mathf.Min(.2f, seconds.Value * .25f)) return;
@@ -379,26 +384,23 @@ public sealed class Plugin : BaseUnityPlugin
         if (left < .2f)
         {
             float close = Mathf.SmoothStep(0, 1, left / .2f);
-            SetReveal(close, close);
+            SetReveal(close);
         }
         else if (age < .3f)
         {
             var bar = visible ? stockBar : driverBar;
-            var number = visible ? owner.totalValueText.rectTransform : driverNumber;
-            if (!visible && age < .035f) SetReveal(0, 0);
-            else if (bar && number && bar.gameObject.activeSelf)
-                SetReveal(Mathf.Clamp01(bar.sizeDelta.x / 168.6f), Mathf.Clamp01((89f - number.localPosition.x) / 90f));
-            else if (!driver) SetReveal(Mathf.Clamp01(age / .2f), Mathf.Clamp01(age / .2f));
-            else SetReveal(0, 0);
+            float nativeWidth = bar && bar.gameObject.activeSelf ? bar.sizeDelta.x / 168.6f : 0;
+            SetReveal(Ledger.RevealWidth(age, nativeWidth, lastReveal));
         }
-        else SetReveal(1, 1);
-        if (upper.shown == upper.target && lower.shown == lower.target) return;
+        else SetReveal(1);
+        if (upper.shown == upper.target && lower.shown == lower.target && bonus.shown == bonus.target) return;
         if (now < nextTick && left > .25f) return;
         nextTick = now + .03f;
         step += Math.Max(1, (int)(1500f * Time.unscaledDeltaTime));
         float progress = left <= .25f ? 1 : Mathf.Clamp01(age / .75f);
         upper.Draw(readout, step, progress);
         lower.Draw(lowerReadout, step, progress);
+        bonus.Draw(bonusReadout, step, progress);
     }
 
     void HideCounters()
@@ -410,10 +412,10 @@ public sealed class Plugin : BaseUnityPlugin
     void ResetView()
     {
         driver = null;
-        driverBar = driverNumber = stockBar = content = null;
+        driverBar = stockBar = content = null;
         mask = null;
         panel = null;
-        lowerReadout = null;
+        lowerReadout = bonusReadout = null;
         if (counterRoot) Destroy(counterRoot);
         owner = null;
         counterRoot = null;
